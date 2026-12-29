@@ -1,0 +1,47 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: monitaroo-agent
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "monitaroo-agent.labels" . | nindent 4 }}
+automountServiceAccountToken: false
+---
+# Everything the agent may do: read these objects. No Secret, no ConfigMap, no logs, no exec, no write.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: monitaroo-agent
+  labels: {{- include "monitaroo-agent.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: [nodes, pods, persistentvolumeclaims]
+    verbs: [list]
+  - apiGroups: [apps]
+    resources: [deployments, statefulsets, daemonsets]
+    verbs: [list]
+  - apiGroups: [batch]
+    resources: [cronjobs, jobs]
+    verbs: [list]
+  # Identifies the cluster, so that installing the agent again never creates a duplicate.
+  - apiGroups: [""]
+    resources: [namespaces]
+    resourceNames: [kube-system]
+    verbs: [get]
+  # CPU, memory, disk and volume usage, read from each node. Never nodes/proxy, which allows running commands.
+  - apiGroups: [""]
+    resources: [nodes/stats]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: monitaroo-agent
+  labels: {{- include "monitaroo-agent.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: monitaroo-agent
+subjects:
+  - kind: ServiceAccount
+    name: monitaroo-agent
+    namespace: {{ .Release.Namespace }}

@@ -1,0 +1,64 @@
+# Tests à chaque push. Un tag git « v<version> » publie l'image dans le registre de GitHub, pour amd64 et arm64.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    container: golang:1.27.3-bookworm
+    env:
+      CGO_ENABLED: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
+      - run: go vet ./...
+      - run: go test -count=1 ./...
+
+  shellcheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker run --rm -v "$PWD:/mnt" -w /mnt koalaman/shellcheck-alpine:v0.12.0 shellcheck test/e2e/run.sh
+
+  publish:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+    needs: [test, shellcheck]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Vérifier la version et l'adresse de l'image
+        run: |
+          VERSION=$(sed -n 's/^version:[[:space:]]*//p' chart/Chart.yaml)
+          # Un nom d'image est toujours en minuscules, celui de l'organisation ne l'est pas.
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}"
+          # Le tag, le chart et l'image portent la même version.
+          test "$GITHUB_REF_NAME" = "v$VERSION" || { echo "Le tag $GITHUB_REF_NAME ne correspond pas au chart ($VERSION)"; exit 1; }
+          grep -q "^  repository:[[:space:]]*$IMAGE$" chart/values.yaml || { echo "chart/values.yaml ne pointe pas vers $IMAGE"; exit 1; }
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+      - name: Se connecter au registre
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Construire et publier
+        run: |
+          # Une version publiée ne change jamais : des clusters peuvent l'avoir épinglée.
+          if docker manifest inspect "$IMAGE:$VERSION" >/dev/null 2>&1; then echo "La version $VERSION est déjà publiée"; exit 1; fi
+          # Le constructeur par défaut de Docker ne sait pas pousser deux architectures sous un même nom.
+          docker buildx create --name deux-architectures --driver docker-container --use
+          docker buildx build --platform linux/amd64,linux/arm64 --provenance=false --build-arg "VERSION=$VERSION" --tag "$IMAGE:$VERSION" --push .

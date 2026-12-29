@@ -1,0 +1,11 @@
+apiVersion: v2
+name: monitaroo-agent
+description: Monitaroo agent for Kubernetes clusters. One pod, read-only, for the whole cluster.
+type: application
+home: https://monitaroo.com
+sources:
+  - https://github.com/monitaroo/monitaroo-kubernetes-agent
+# Une seule version pour l'agent, son image et son chart. Le Makefile et la CI la lisent ici.
+version: 0.1.0-rc.1
+appVersion: 0.1.0-rc.1
+kubeVersion: ">=1.25.0-0"

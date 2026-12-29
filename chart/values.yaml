@@ -1,0 +1,37 @@
+# Team token, shown in Monitaroo (Infrastructure, Add). It only registers this cluster.
+token: ""
+# Name, project number and environment of the cluster in Monitaroo. They only apply the first time.
+name: ""
+project: ""
+environment: ""
+
+# Use an existing Secret of this namespace instead of the values above.
+# Keys: token (required), name, project, environment.
+existingSecret: ""
+
+apiUrl: https://api.monitaroo.com
+
+kubelet:
+  # Accept nodes whose kubelet certificate is not signed by the cluster.
+  # Leave it off unless the agent logs ask for it.
+  insecureTLS: false
+
+image:
+  repository: ghcr.io/monitaroo/monitaroo-kubernetes-agent
+  # Default: the version of the chart.
+  tag: ""
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+resources:
+  requests:
+    cpu: 10m
+    memory: 48Mi
+  limits:
+    memory: 128Mi
+
+nodeSelector:
+  kubernetes.io/os: linux
+tolerations: []
+affinity: {}
+podAnnotations: {}

@@ -1,0 +1,4 @@
+The Monitaroo agent is starting. This cluster shows up in Monitaroo, under Infrastructure, within a minute.
+
+  Follow it:   kubectl -n {{ .Release.Namespace }} logs deploy/monitaroo-agent
+  Remove it:   helm -n {{ .Release.Namespace }} uninstall {{ .Release.Name }}

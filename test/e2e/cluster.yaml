@@ -1,0 +1,76 @@
+# Un petit cluster avec ce que l'agent doit savoir reconnaître : un workload sain et quatre façons d'aller mal.
+# « secret-e2e » est mis partout où une application peut en laisser un : il ne doit jamais sortir du cluster.
+apiVersion: v1
+kind: Namespace
+metadata: {name: boutique}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: donnees, namespace: boutique}
+spec: {accessModes: [ReadWriteOnce], resources: {requests: {storage: 1Gi}}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: sain, namespace: boutique, annotations: {note: secret-e2e}}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: sain}}
+  template:
+    metadata: {labels: {app: sain}}
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers:
+        - name: app
+          image: busybox:1.37
+          command: [sh, -c, "while :; do :; done", secret-e2e]
+          env: [{name: DB_PASSWORD, value: secret-e2e}]
+          resources: {requests: {cpu: 100m, memory: 32Mi}, limits: {cpu: 200m, memory: 64Mi}}
+          volumeMounts: [{name: donnees, mountPath: /donnees}]
+      volumes: [{name: donnees, persistentVolumeClaim: {claimName: donnees}}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: boucle, namespace: boutique}
+spec:
+  selector: {matchLabels: {app: boucle}}
+  template:
+    metadata: {labels: {app: boucle}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.37
+          command: [sh, -c, "echo secret-e2e; echo secret-e2e > /dev/termination-log; exit 3"]
+          terminationMessagePolicy: FallbackToLogsOnError
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: trop-gros, namespace: boutique}
+spec:
+  selector: {matchLabels: {app: trop-gros}}
+  template:
+    metadata: {labels: {app: trop-gros}}
+    spec:
+      containers: [{name: app, image: "busybox:1.37", resources: {requests: {cpu: "500"}}}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: image-absente, namespace: boutique}
+spec:
+  selector: {matchLabels: {app: image-absente}}
+  template:
+    metadata: {labels: {app: image-absente}}
+    spec:
+      containers: [{name: app, image: "registre.invalid/absente:1"}]
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata: {name: tache, namespace: boutique}
+spec:
+  schedule: "* * * * *"
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      template:
+        spec:
+          restartPolicy: Never
+          containers: [{name: app, image: "busybox:1.37", command: [sh, -c, "exit 1"]}]
