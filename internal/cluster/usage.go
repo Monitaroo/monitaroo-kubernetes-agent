@@ -32,6 +32,7 @@ func (m *Meter) Sample(slot, now time.Time, s *Snapshot, read map[string]*kube.S
 	next := Meter{nodes: map[string]counter{}, pods: map[string]counter{}, restarts: map[string]int{}, at: now}
 
 	var allocatable, total amounts
+	ready := map[string]bool{}
 	stats := map[string]*kube.PodStats{}
 	volumes := map[[2]string]protocol.VolumeUsage{}
 	for i := range s.Nodes {
@@ -39,6 +40,7 @@ func (m *Meter) Sample(slot, now time.Time, s *Snapshot, read map[string]*kube.S
 		usage := protocol.NodeUsage{Name: n.Metadata.Name}
 		if n.Ready() {
 			allocatable = allocatable.plus(quantities(n.Status.Allocatable))
+			ready[n.Metadata.Name] = true
 		}
 		if sum := read[n.Metadata.Name]; sum != nil {
 			usage.CPU = rate(m.nodes, next.nodes, n.Metadata.Name, sum.Node.CPU, time.Time{}, m.at)
@@ -79,7 +81,8 @@ func (m *Meter) Sample(slot, now time.Time, s *Snapshot, read map[string]*kube.S
 		if p.Ready() {
 			out.PodsReady++
 		}
-		if p.Spec.NodeName != "" {
+		// Les pods d'un nœud tombé y restent inscrits : leur réservation ne prend rien sur les nœuds prêts.
+		if ready[p.Spec.NodeName] {
 			total = total.plus(requested(&p.Spec))
 		}
 		k := s.owner(p)

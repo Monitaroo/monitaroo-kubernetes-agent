@@ -19,7 +19,7 @@ K3S_IMAGE=${K3S_IMAGE:-rancher/k3s:v1.36.1-k3s1}
 SA=system:serviceaccount:monitaroo:monitaroo-agent
 REPORTS='[.[] | select(.path == "/api/agent/v1/cluster/report")]'
 
-cleanup() { [ -n "${KEEP:-}" ] || docker rm -f "$CTR" "$K3S" >/dev/null 2>&1 || true; }
+cleanup() { [ -n "${KEEP:-}" ] || docker rm -fv "$CTR" "$K3S" >/dev/null 2>&1 || true; }
 trap cleanup EXIT
 
 pass=0
@@ -65,7 +65,7 @@ helm lint chart --set token=x >"$OUT/lint.txt" 2>&1 && lint=0 || lint=$?
 check "chart valide" test "$lint" = 0
 
 echo "== Kubernetes ($K3S_IMAGE)"
-docker rm -f "$CTR" "$K3S" >/dev/null 2>&1 || true
+docker rm -fv "$CTR" "$K3S" >/dev/null 2>&1 || true
 docker run -d --name "$K3S" --privileged --tmpfs /run --tmpfs /var/run "$K3S_IMAGE" \
 	server --disable traefik --disable metrics-server --disable servicelb >/dev/null
 docker run -d --name "$CTR" --network "container:$K3S" -v "$OUT/fakeapi":/fakeapi:ro alpine:3 \

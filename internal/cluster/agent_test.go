@@ -160,6 +160,7 @@ func TestRestartsAndNewPods(t *testing.T) {
 func TestUnreadableKubelet(t *testing.T) {
 	w := newWorld(t)
 	w.set("/api/v1/nodes", w.node("n1", true, ""), w.node("n2", false, ""))
+	w.set("/api/v1/pods", pod("api-7f9c-a", "ReplicaSet/api-7f9c", "n1", ""), pod("api-7f9c-b", "ReplicaSet/api-7f9c", "n2", ""))
 	w.fail("/stats/summary", http.StatusForbidden)
 	w.step(0, 0, 0)
 	r := w.api.last(t)
@@ -169,6 +170,9 @@ func TestUnreadableKubelet(t *testing.T) {
 	s := r.Samples[0]
 	if s.Nodes[0].CPU != nil || s.Nodes[1].Memory != nil || s.Workloads[0].CPU != nil || *s.Requested.CPU != 0.5 {
 		t.Errorf("une valeur inconnue doit valoir null : %s", asJSON(t, s))
+	}
+	if *s.Allocatable.CPU != 4 || s.Pods != 2 {
+		t.Errorf("la place et les réservations sont celles des nœuds prêts : %s", asJSON(t, s))
 	}
 	if !strings.Contains(w.logs.String(), "nodes/stats permission is missing") {
 		t.Errorf("journal : %s", w.logs.String())

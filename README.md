@@ -134,7 +134,7 @@ Messages of the agent are in English. Code comments are in French.
 
 ### Test coverage
 
-Measured on December 29, 2026 over the statements of `cmd/` and `internal/` (`make coverage`, 34 tests passing).
+Measured on December 30, 2026 over the statements of `cmd/` and `internal/` (`make coverage`, 34 tests passing).
 
 | Tests | Coverage |
 |---|---|
