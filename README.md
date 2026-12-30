@@ -4,8 +4,6 @@
 
 Official [Monitaroo](https://monitaroo.com) agent for Kubernetes clusters. One read-only pod watches the whole cluster: nodes, workloads, scheduled jobs and volumes.
 
-> **Pre-release.** Kubernetes clusters are not available in Monitaroo yet, so the agent cannot register for now. You can already run its `collect` command to see what it reads.
-
 ## What it reports
 
 - **What is broken and why**: pods restarting in a loop with the reason of their last exit, images that cannot be pulled, pods that cannot be scheduled, failed jobs, stuck deployments, nodes that stopped responding.
@@ -28,30 +26,63 @@ Every field is described in [docs/protocol.md](docs/protocol.md).
 
 ## Installation
 
-You need Kubernetes 1.25 or later and the token of your Monitaroo team, which starts with `mtt_`.
-
-```bash
-git clone https://github.com/Monitaroo/monitaroo-kubernetes-agent.git
-cd monitaroo-kubernetes-agent
-```
+You need Kubernetes 1.25 or later. In Monitaroo, add a cluster from the Infrastructure page: it gives you the command below with the token of your team, which starts with `mtt_`.
 
 ### With Helm
 
 ```bash
-helm install monitaroo-agent ./chart \
+helm upgrade --install monitaroo-agent monitaroo-agent \
+  --repo https://monitaroo.com/charts \
   --namespace monitaroo --create-namespace \
   --set token=mtt_your_team_token
 ```
 
+On Scaleway Kapsule, add `--set kubelet.insecureTLS=true` (see [Troubleshooting](#troubleshooting)).
+
+### With Terraform
+
+```hcl
+variable "monitaroo_token" {
+  type      = string
+  sensitive = true
+}
+
+resource "helm_release" "monitaroo_agent" {
+  name             = "monitaroo-agent"
+  repository       = "https://monitaroo.com/charts"
+  chart            = "monitaroo-agent"
+  namespace        = "monitaroo"
+  create_namespace = true
+
+  values = [yamlencode({
+    token = var.monitaroo_token
+  })]
+}
+```
+
 ### With kubectl
 
-The token goes into a Secret that you create yourself. `make dist` writes the manifest and needs Helm on your machine.
+The token goes into a Secret that you create yourself.
 
 ```bash
-make dist
 kubectl create namespace monitaroo
 kubectl -n monitaroo create secret generic monitaroo-agent --from-literal=token=mtt_your_team_token
-kubectl apply -f dist/monitaroo-agent-<version>.yaml
+kubectl apply -f https://monitaroo.com/kubernetes/monitaroo-agent.yaml
+```
+
+On Scaleway Kapsule, also run `kubectl -n monitaroo set env deploy/monitaroo-agent MONITAROO_KUBELET_INSECURE_TLS=true`.
+
+To pin a version, use `--version 0.1.0` with Helm, or `https://monitaroo.com/kubernetes/0.1.0/monitaroo-agent.yaml` with kubectl.
+
+### Update
+
+The agent never updates itself. Monitaroo tells you when a new version is out.
+
+```bash
+# Helm 3.14 or later, keeps your settings
+helm upgrade monitaroo-agent monitaroo-agent --repo https://monitaroo.com/charts -n monitaroo --reset-then-reuse-values
+# kubectl
+kubectl apply -f https://monitaroo.com/kubernetes/monitaroo-agent.yaml
 ```
 
 ### See what the agent sends
@@ -62,13 +93,13 @@ This prints a full report and sends nothing:
 kubectl -n monitaroo exec deploy/monitaroo-agent -- /monitaroo-kubernetes-agent collect
 ```
 
-The pod has to be running. During the pre-release, set `apiUrl` to an address that answers nothing, such as `http://127.0.0.1:9`: the agent keeps retrying and its pod stays up.
+The pod has to be running. To look at the report before anything leaves the cluster, install the agent with `apiUrl` set to an address that answers nothing, such as `http://127.0.0.1:9`: the agent keeps retrying and its pod stays up.
 
 ### Uninstall
 
 ```bash
-helm -n monitaroo uninstall monitaroo-agent                 # installed with Helm
-kubectl delete -f dist/monitaroo-agent-<version>.yaml       # installed with kubectl
+helm -n monitaroo uninstall monitaroo-agent                               # installed with Helm
+kubectl delete -f https://monitaroo.com/kubernetes/monitaroo-agent.yaml   # installed with kubectl
 kubectl delete namespace monitaroo
 ```
 
@@ -97,7 +128,7 @@ Start with the logs of the agent:
 kubectl -n monitaroo logs deploy/monitaroo-agent
 ```
 
-- **A kubelet certificate is refused.** Some clusters do not sign the certificates of their kubelets. Set `kubelet.insecureTLS` to `true` to accept them. Usage is missing for these nodes until then, the rest still works.
+- **A kubelet certificate is refused.** Some clusters do not sign the certificates of their kubelets, Scaleway Kapsule for example. Set `kubelet.insecureTLS` to `true` to accept them. Usage is missing for these nodes until then, the rest still works.
 - **The team token is rejected.** Copy the current token from Monitaroo and run the installation again. Monitaroo recognizes the cluster and does not create a second one.
 
 ## Resource usage
@@ -115,6 +146,7 @@ make test      # go vet and unit tests
 make coverage  # figure of the next section
 make e2e       # the agent in a real, disposable Kubernetes (k3s), needs Docker and Helm
 make dist      # Helm chart and kubectl manifest in dist/
+make landing   # Helm repository and manifest of monitaroo.com, for a published version
 ```
 
 The end-to-end test installs the chart in a `restricted` namespace, facing a fake API. It checks granted and denied permissions, the reported state, the usage figures and that no secret is ever sent. Its traces are in `test/e2e/out/`. Set `KEEP=1` to keep the containers and look around.
@@ -149,6 +181,7 @@ The agent, its image and its chart share one version, set in `chart/Chart.yaml` 
 1. Change the version: minor for a new feature, patch for a fix. A pre-release ends with `-rc.1`, `-rc.2` and so on.
 2. In [CHANGELOG.md](CHANGELOG.md), rename `[Unreleased]` to `[x.y.z] - date` and open a new empty section. A pre-release has no entry.
 3. Commit, then push the `v<version>` git tag. The CI builds the image for amd64 and arm64 and publishes it to `ghcr.io`.
+4. Once the image is published, run `make landing` next to a copy of the Monitaroo website and deploy it. It serves the Helm repository, the manifest and the latest version.
 
 A published version never changes: the CI refuses to overwrite an existing image. GitHub creates the image as private the first time. Make it public once, in the settings of the package.
 

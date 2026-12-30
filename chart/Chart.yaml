@@ -6,6 +6,6 @@ home: https://monitaroo.com
 sources:
   - https://github.com/monitaroo/monitaroo-kubernetes-agent
 # Une seule version pour l'agent, son image et son chart. Le Makefile et la CI la lisent ici.
-version: 0.1.0-rc.1
-appVersion: 0.1.0-rc.1
+version: 0.1.0
+appVersion: 0.1.0
 kubeVersion: ">=1.25.0-0"

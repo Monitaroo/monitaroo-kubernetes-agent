@@ -6,6 +6,8 @@ A new feature raises the minor version (0.1.0, then 0.2.0), a fix raises the las
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-30
+
 Your whole Kubernetes cluster in Monitaroo, with a single pod.
 
 ### Added
@@ -15,4 +17,4 @@ Your whole Kubernetes cluster in Monitaroo, with a single pod.
 - **Is the cluster full?** What is reserved and what is really used, for the cluster, each node and each workload. Disk usage is there too, for nodes and volumes.
 - **Light**: one measurement every 5 minutes, and the state of the cluster only when it changes or once an hour.
 - **Read-only**: the agent cannot change the cluster, read Secrets, ConfigMaps or logs, or open a session in a container. It listens on no port and runs without any privilege.
-- **Two ways to install it**: Helm or kubectl.
+- **Three ways to install it**: Helm, Terraform or kubectl. Monitaroo writes the command for you.
